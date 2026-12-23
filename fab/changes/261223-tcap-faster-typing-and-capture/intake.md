@@ -15,7 +15,7 @@ Requested by the maintainer after a speed analysis of test runs: "open one PR fo
 ## What Changes
 
 1. Android clears a field by selecting all and pressing backspace once. It falls back to 100 backspaces in a single command.
-2. `TestExecutor` plans the next step from the post-action capture when that screen had settled and the hierarchy is present. Otherwise it captures again, as before.
+2. `TestExecutor` plans the next step from the post-action capture when that screen had settled and its hierarchy has elements. Otherwise it captures again, as before.
 
 Out of scope: iOS clearing, the screen-stability wait, model calls.
 

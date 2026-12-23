@@ -983,16 +983,21 @@ export class TestExecutor {
     if (
       captureTrace?.stable !== true ||
       typeof hierarchy !== 'string' ||
-      !hierarchy.trim() ||
       typeof screenWidth !== 'number' ||
       typeof screenHeight !== 'number'
     ) {
       return undefined;
     }
 
+    // Also covers unparseable JSON, which parses to a hierarchy with no nodes.
+    const parsedHierarchy = Hierarchy.fromJsonString(hierarchy);
+    if (parsedHierarchy.flattenedHierarchy.length === 0) {
+      return undefined;
+    }
+
     return {
       screenshot,
-      hierarchy: Hierarchy.fromJsonString(hierarchy),
+      hierarchy: parsedHierarchy,
       screenWidth,
       screenHeight,
     };

@@ -631,7 +631,7 @@ function captureResponse(
     success: true,
     data: {
       screenshot,
-      hierarchy: overrides.hierarchy ?? '[]',
+      hierarchy: overrides.hierarchy ?? '[{"text":"Item","bounds":[0,0,100,100]}]',
       screenWidth: 1080,
       screenHeight: 2400,
       captureTrace: {
@@ -699,13 +699,19 @@ test('TestExecutor captures again when the post-action screen had not settled', 
   );
 });
 
-test('TestExecutor captures again when the post-action capture has no hierarchy', async () => {
-  assert.deepEqual(
-    await screenshotsPlannedFrom([
-      captureResponse('start'),
-      captureResponse('after-tap', { hierarchy: '' }),
-      captureResponse('fresh'),
-    ]),
-    ['start', 'fresh'],
-  );
-});
+for (const [label, hierarchy] of [
+  ['no hierarchy', ''],
+  ['an empty hierarchy', '[]'],
+  ['an unparseable hierarchy', '{not json'],
+] as const) {
+  test(`TestExecutor captures again when the post-action capture has ${label}`, async () => {
+    assert.deepEqual(
+      await screenshotsPlannedFrom([
+        captureResponse('start'),
+        captureResponse('after-tap', { hierarchy }),
+        captureResponse('fresh'),
+      ]),
+      ['start', 'fresh'],
+    );
+  });
+}
