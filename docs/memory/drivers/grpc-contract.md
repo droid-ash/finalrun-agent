@@ -210,13 +210,27 @@ a node whose bounds keep changing. Its result is "the focused node", never "a no
 - **WHEN** a client calls `StartStreaming` and then `GetHierarchy`
 - **THEN** the streaming tree omits the invisible nodes and the `GetHierarchy` tree includes them
 
+### Requirement: `erase_count` is an exact count; omitting it means "clear the field"
+
+On Android, an `EnterText` request with `should_erase_text` and no `erase_count` empties the focused
+field: select all, then one backspace. If the field cannot be selected, or still has text afterwards,
+the driver sends 100 backspaces in one `input` command. A supplied `erase_count` sends exactly that
+many backspaces. `EraseText` behaves like an omitted count. iOS still treats an omitted count as 100
+deletes.
+
+#### Scenario: a field longer than 100 characters
+
+- **GIVEN** a focused, selectable Android field holding 150 characters
+- **WHEN** `EnterText` arrives with `should_erase_text = true` and no `erase_count`
+- **THEN** the field holds only the new text
+
 ### Requirement: A native change ships compile-verified only
 
-There is **no Kotlin or Swift unit-test harness in this repository**, and this contract's native side
-cannot be behaviourally tested by anything in the tree: `drivers/android/app/src/androidTest/` *is*
-the driver (a single `@Test` starting a gRPC server and blocking forever, zero assertions anywhere),
-the only file under `app/src/test/` is an `assertEquals(4, 2+2)` scaffold, and `drivers/ios` has no
-test target. The `.github/workflows/drivers.yml` compile gate
+Almost none of this contract's native side can be behaviourally tested by anything in the tree:
+`drivers/android/app/src/androidTest/` *is* the driver (a single `@Test` starting a gRPC server and
+blocking forever, zero assertions anywhere), and `drivers/ios` has no test target. The exception is
+Android logic that lives in `app/src/main/` with no device dependency: `TextFieldClearer` has JVM
+tests under `app/src/test/`, run with `./gradlew app:testDebugUnitTest`. No CI job runs them. The `.github/workflows/drivers.yml` compile gate
 ([/ci/pr-quality-gate.md](/ci/pr-quality-gate.md)) is the only automated verification native code
 gets, and it proves compilation and linking — never that a tap lands where it was asked to. That gate
 is also **path-filtered**: it runs only when a diff touches one of the paths it names (the list, and

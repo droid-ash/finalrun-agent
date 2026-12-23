@@ -162,6 +162,8 @@ interface PostActionCaptureResult {
   screenHeight?: number;
   captureTrace?: CaptureTraceMetadata;
   message?: string;
+  /** Set when this capture can also serve as the next iteration's device state. */
+  reusableState?: DeviceState;
 }
 
 type DeviceStateCaptureResult =
@@ -187,6 +189,8 @@ interface GoalRunState {
   history: string;
   remember: string[];
   consecutiveTransientCaptureFailures: number;
+  /** The last post-action capture, consumed by the next iteration's capture phase. */
+  pendingDeviceState?: DeviceState;
 }
 
 /** How a phase method directs the iteration loop in `executeGoal`. */
@@ -371,7 +375,11 @@ export class TestExecutor {
     });
 
     const capturePhase = startTracePhase(iteration, 'capture.total');
-    const captureResult = await this._captureDeviceState(iteration);
+    const pendingDeviceState = run.pendingDeviceState;
+    run.pendingDeviceState = undefined;
+    const captureResult: DeviceStateCaptureResult = pendingDeviceState
+      ? { status: 'success', deviceState: pendingDeviceState }
+      : await this._captureDeviceState(iteration);
     const captureSpan = stepTrace.addSpanFromActivePhase(
       capturePhase,
       captureResult.status === 'success' ? 'success' : 'failure',
@@ -577,6 +585,7 @@ export class TestExecutor {
     }
 
     const postActionCapture = await this._runPostCapturePhase(iteration, stepTrace);
+    run.pendingDeviceState = postActionCapture.reusableState;
     await this._recordStepCompletion(step, actionResult, postActionCapture, onProgress);
     return undefined;
   }
@@ -951,10 +960,42 @@ export class TestExecutor {
         screenHeight:
           typeof data['screenHeight'] === 'number' ? (data['screenHeight'] as number) : undefined,
         captureTrace,
+        reusableState: this._toReusableState(data, screenshot, captureTrace),
       };
     } catch (error) {
       return this._classifyCaptureFailure(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  /**
+   * Planning from a post-action capture is only safe when the screen had
+   * settled; otherwise the next iteration captures again, which also gives a
+   * slow screen more time to load.
+   */
+  private _toReusableState(
+    data: Record<string, unknown>,
+    screenshot: string,
+    captureTrace: CaptureTraceMetadata | undefined,
+  ): DeviceState | undefined {
+    const hierarchy = data['hierarchy'];
+    const screenWidth = data['screenWidth'];
+    const screenHeight = data['screenHeight'];
+    if (
+      captureTrace?.stable !== true ||
+      typeof hierarchy !== 'string' ||
+      !hierarchy.trim() ||
+      typeof screenWidth !== 'number' ||
+      typeof screenHeight !== 'number'
+    ) {
+      return undefined;
+    }
+
+    return {
+      screenshot,
+      hierarchy: Hierarchy.fromJsonString(hierarchy),
+      screenWidth,
+      screenHeight,
+    };
   }
 
   private _plannerTraceToTimings(

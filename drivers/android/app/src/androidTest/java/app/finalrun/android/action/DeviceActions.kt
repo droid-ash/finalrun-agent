@@ -221,7 +221,7 @@ object DeviceActions {
 
     fun tap(x: Int, y: Int): Boolean = uiDevice.clickNoSync(x, y)
 
-    fun enterText(text: String, shouldClearText: Boolean, eraseCount: Int) {
+    fun enterText(text: String, shouldClearText: Boolean, eraseCount: Int?) {
         if (shouldClearText) clearTextFromFocusNode(eraseCount)
 
         // Command-injection guard: the fast path below interpolates the text into
@@ -306,9 +306,33 @@ object DeviceActions {
         focusedNode?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    fun clearTextFromFocusNode(eraseCount: Int) = runBlocking {
-        for (i in 0..<eraseCount)
-            uiDevice.executeShellCommand("input keyevent 67")
+    private val textFieldClearer = TextFieldClearer(::pressBackspace)
+
+    fun clearTextFromFocusNode(eraseCount: Int? = null) {
+        val focused = uiAutomation.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        textFieldClearer.clear(focused?.let(::FocusedField), eraseCount)
+    }
+
+    /** One `input` call for all presses: each separate call starts a new process on the device. */
+    private fun pressBackspace(count: Int) {
+        if (count <= 0) return
+        uiDevice.executeShellCommand("input keyevent" + " 67".repeat(count))
+    }
+
+    private class FocusedField(private val node: AccessibilityNodeInfo) : ClearableField {
+        override fun refresh() = node.refresh()
+        override val isEditable get() = node.isEditable
+        override val isShowingHint
+            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText
+        override val text get() = node.text?.toString()
+
+        override fun selectAll(): Boolean {
+            val range = Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, node.text?.length ?: 0)
+            }
+            return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, range)
+        }
     }
 
     enum class ScrollDirection {

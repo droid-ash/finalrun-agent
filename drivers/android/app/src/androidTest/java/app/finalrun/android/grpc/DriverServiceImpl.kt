@@ -103,7 +103,7 @@ class DriverServiceImpl : DriverServiceGrpc.DriverServiceImplBase() {
     override fun enterText(request: EnterTextRequest, responseObserver: StreamObserver<ActionResponse>) {
         debugLog("gRPC: Processing EnterText: value=${request.value}, shouldErase=${request.shouldEraseText}")
         try {
-            val eraseCount = if (request.hasEraseCount()) request.eraseCount else 100
+            val eraseCount = if (request.hasEraseCount()) request.eraseCount else null
             DeviceActions.enterText(request.value, request.shouldEraseText, eraseCount)
             sendSuccessResponse(responseObserver)
         } catch (e: Exception) {
@@ -114,7 +114,7 @@ class DriverServiceImpl : DriverServiceGrpc.DriverServiceImplBase() {
     override fun eraseText(request: EraseTextRequest, responseObserver: StreamObserver<ActionResponse>) {
         debugLog("gRPC: Processing EraseText")
         try {
-            DeviceActions.clearTextFromFocusNode(100)
+            DeviceActions.clearTextFromFocusNode()
             sendSuccessResponse(responseObserver)
         } catch (e: Exception) {
             sendErrorResponse(responseObserver, "EraseText failed: ${e.message}")
