@@ -622,3 +622,96 @@ test('TestExecutor records completed-step metadata for reporting', async () => {
   assert.ok(result.steps[0]?.durationMs !== undefined);
   assert.ok(result.steps[0]?.trace);
 });
+
+function captureResponse(
+  screenshot: string,
+  overrides: { stable?: boolean; hierarchy?: string } = {},
+): DeviceNodeResponse {
+  return new DeviceNodeResponse({
+    success: true,
+    data: {
+      screenshot,
+      hierarchy: overrides.hierarchy ?? '[{"text":"Item","bounds":[0,0,100,100]}]',
+      screenWidth: 1080,
+      screenHeight: 2400,
+      captureTrace: {
+        totalMs: 30,
+        stabilityMs: 10,
+        finalPayloadMs: 20,
+        stable: overrides.stable ?? true,
+        pollCount: 2,
+        attempts: 1,
+      },
+    },
+  });
+}
+
+/** Tap once, then complete; returns the screenshot the planner saw on each turn. */
+async function screenshotsPlannedFrom(
+  captureResponses: DeviceNodeResponse[],
+): Promise<(string | undefined)[]> {
+  const planned: (string | undefined)[] = [];
+  const aiAgent = {
+    async plan(request: { preActionScreenshot?: string }) {
+      planned.push(request.preActionScreenshot);
+      return {
+        act: planned.length === 1 ? PLANNER_ACTION_TAP : PLANNER_ACTION_COMPLETED,
+        reason: 'next',
+        remember: [],
+      };
+    },
+    async ground() {
+      return { output: { x: 1, y: 1 }, raw: '{}' };
+    },
+  } as unknown as AIAgent;
+
+  const result = await new TestExecutor({
+    goal: 'Tap once',
+    platform: 'android',
+    maxIterations: 3,
+    agent: createGoalAgent({ captureResponses }),
+    aiAgent,
+  }).executeGoal();
+  assert.equal(result.success, true);
+  assert.equal(result.steps[0]?.screenshot, 'after-tap');
+  return planned;
+}
+
+test('TestExecutor plans the next step from a settled post-action capture', async () => {
+  assert.deepEqual(
+    await screenshotsPlannedFrom([
+      captureResponse('start'),
+      captureResponse('after-tap'),
+      captureResponse('redundant'),
+    ]),
+    ['start', 'after-tap'],
+  );
+});
+
+test('TestExecutor captures again when the post-action screen had not settled', async () => {
+  assert.deepEqual(
+    await screenshotsPlannedFrom([
+      captureResponse('start'),
+      captureResponse('after-tap', { stable: false }),
+      captureResponse('fresh'),
+    ]),
+    ['start', 'fresh'],
+  );
+});
+
+for (const [label, hierarchy] of [
+  ['no hierarchy', ''],
+  ['an empty hierarchy', '[]'],
+  ['an unparseable hierarchy', '{not json'],
+] as const) {
+  test(`TestExecutor captures again when the post-action capture has ${label}`, async () => {
+    assert.deepEqual(
+      await screenshotsPlannedFrom([
+        captureResponse('start'),
+        captureResponse('after-tap', { hierarchy }),
+        captureResponse('fresh'),
+      ]),
+      ['start', 'fresh'],
+    );
+  });
+}
